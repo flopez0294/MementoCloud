@@ -2,6 +2,19 @@
 
 <!-- version list -->
 
+## v1.3.0 (2026-12-11)
+
+### Documentation
+
+- Update readme
+  ([`4d93164`](https://github.com/flopez0294/MementoCloud/commit/4d931649e23f87efda8714e07ae499001a1aa839))
+
+### Features
+
+- Add event QR code generation and download functionality
+  ([`5756293`](https://github.com/flopez0294/MementoCloud/commit/5756293f3fab0fe576f00485ef6819197b03cade))
+
+
 ## v1.2.1 (2026-11-19)
 
 ### Bug Fixes
