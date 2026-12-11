@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useParams, useRouter } from "next/navigation";
 import ImageList from "@mui/material/ImageList";
 import ImageListItem from "@mui/material/ImageListItem";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import JSZip from "jszip";
+import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowLeft,
   Cloud,
@@ -45,6 +46,19 @@ function formatDate(dateString: string) {
   });
 }
 
+function subscribeToLocation(callback: () => void) {
+  window.addEventListener("popstate", callback);
+  return () => window.removeEventListener("popstate", callback);
+}
+
+function getSiteOrigin() {
+  return window.location.origin;
+}
+
+function getServerSiteOrigin() {
+  return "";
+}
+
 export default function OwnerEventPage() {
   const params = useParams<{ search_id: string }>();
   const router = useRouter();
@@ -55,6 +69,11 @@ export default function OwnerEventPage() {
   const columns = isDesktop ? 4 : isTablet ? 3 : 2;
 
   const { isAuthenticated, loading } = useAuth();
+  const siteOrigin = useSyncExternalStore(
+    subscribeToLocation,
+    getSiteOrigin,
+    getServerSiteOrigin,
+  );
 
   const [event, setEvent] = useState<EventData | null>(null);
   const [eventId, setEventId] = useState<string | null>(null);
@@ -67,6 +86,50 @@ export default function OwnerEventPage() {
 
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  const guestEventPath = event?.search_id
+    ? `/event/${encodeURIComponent(event.search_id)}`
+    : "";
+  const guestEventUrl =
+    guestEventPath && siteOrigin
+      ? new URL(guestEventPath, siteOrigin).toString()
+      : "";
+
+  const qrContainerRef = useRef<HTMLDivElement>(null);
+
+  function handleDownloadQrCode() {
+    const svg = qrContainerRef.current?.querySelector("svg");
+
+    if (!svg) {
+      setError("Could not generate the QR code file.");
+      return;
+    }
+
+    const svgClone = svg.cloneNode(true) as SVGSVGElement;
+    svgClone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+
+    const svgData = new XMLSerializer().serializeToString(svgClone);
+    const blob = new Blob([svgData], {
+      type: "image/svg+xml;charset=utf-8",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+
+    const filename = (event?.event_name || "event")
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "-")
+      .trim()
+      .replace(/\s+/g, "-");
+
+    anchor.href = url;
+    anchor.download = `${filename || "event"}-qr.svg`;
+
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   const loadEvent = useCallback(async () => {
     if (!searchId || loading || !isAuthenticated) {
@@ -412,6 +475,47 @@ export default function OwnerEventPage() {
             </span>
           </div>
         </section>
+
+        {guestEventUrl && (
+          <section className="mb-8 flex flex-col items-center justify-between gap-6 rounded-2xl border border-[#c9c1b8]/60 bg-white/60 p-5 sm:flex-row sm:p-7">
+            <div className="text-center sm:text-left">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-[#7b806c]">
+                Share with your guests
+              </p>
+              <h2 className="text-xl font-semibold">Guest event page</h2>
+              <p className="mt-1 text-sm leading-6 text-[#766b60]">
+                Scan this QR code to open the event page and share memories.
+              </p>
+
+              <Link
+                href={guestEventPath}
+                className="mt-3 block break-all text-sm font-medium text-[#5f6f62] underline underline-offset-4 hover:text-[#4d5b50]"
+              >
+                {guestEventUrl}
+              </Link>
+
+              <button
+                type="button"
+                onClick={handleDownloadQrCode}
+                className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#5f6f62] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4d5b50] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5f6f62] focus-visible:ring-offset-2 sm:w-auto"
+              >
+                <Download className="h-4 w-4 shrink-0" />
+                Download QR Code
+              </button>
+            </div>
+          
+
+            <div ref={qrContainerRef}
+              className="shrink-0 rounded-xl bg-white p-3 shadow-sm"
+            >
+              <QRCodeSVG
+                value={guestEventUrl}
+                size={192}
+                title={`QR code for ${event?.event_name || "this event"}`}
+              />
+            </div>
+          </section>
+        )}
 
         <section className="mb-10 rounded-2xl border border-[#c9c1b8]/60 bg-white/60 p-5 sm:p-7">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
